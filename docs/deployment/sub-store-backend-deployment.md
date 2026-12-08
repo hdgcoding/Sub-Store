@@ -17,7 +17,7 @@
 | 使用模式 | 仅快照模式：`/share/file/<NAME>` 输出完整白名单 Mihomo 配置 |
 | 节点保鲜 | crontab `23 * * * *` 运行 `/usr/local/bin/sub-store-refresh`（配置 `/etc/sub-store-refresh.json`），同名覆盖发布，订阅 URL 永不变化 |
 | 交互脚本 | `/usr/local/bin/sub-store-convert`（快照模式菜单 1-4），源码在仓库 `docs/deployment/sub-store-convert.sh` |
-| 已发布订阅 | JMS（已纳入自动刷新）、US-COMPANY（上游 URL 待补，未纳入自动刷新） |
+| 已发布订阅 | JMS、US-COMPANY（均纳入自动刷新；US-COMPANY 上游为公司 JMS 订阅，真实 URL 仅在服务器配置中） |
 | 已明确废弃 | 实时模式（`/download`、`/api/subs`、原生 artifact 定时任务）——只能输出节点列表、无法生成完整配置，2026-09-02 移除 |
 
 常见任务 → 章节直达：
@@ -25,7 +25,7 @@
 | 任务 | 章节 |
 | --- | --- |
 | 新增/更换上游订阅并纳入自动刷新 | 18.1 |
-| VPN 换 IP，同步 US-COMPANY 快照并记录 SSH 地址 | 18.2 |
+| VPN 换 IP，更新自建快照并记录 SSH 地址（不再适用于 US-COMPANY） | 18.2 |
 | 手动立即刷新 / 看刷新日志 | 18.1 手动操作 |
 | 发布一个新订阅（首次） | 13 菜单 1，然后 18.1 纳入刷新 |
 | 更换 API 前缀 | 9（后端 env）+ 13（转换脚本环境文件）+ 18.1（刷新配置），同步本机 `.envrc` 和客户端链接后重启 |
@@ -969,8 +969,10 @@ sub-store-convert
 | 名称 | 上游 | 策略 |
 | --- | --- | --- |
 | JMS | `${SUB_STORE_JMS_URL}`（真实值保留在服务器私有配置中） | whitelist |
-| US-COMPANY | 待用户提供上游 URL | - |
+| US-COMPANY | 公司 JMS 订阅（真实 URL 仅保存在服务器私有配置中，2026-12-08 切换） | whitelist |
 | ~~ip-test~~ | - | 已废弃删除（2026-09-02） |
+
+**2026-12-08 变更**：`US-COMPANY` 上游由自建 sing-box 快照改为公司提供的 JMS 订阅，已加入 `subs` 数组（`whitelist`、`github-proxy`），随 cron 每小时自动刷新。发布内容变为 6 个 `JMS-1520565@...` 节点；`JMS` 订阅未受影响，客户端订阅 URL 不变。修改前配置备份在订阅服务器 `/var/backups/sub-store-refresh/sub-store-refresh.json.20261208T110938Z`。真实上游 URL 含访问凭据，不写入仓库。
 
 手动操作：
 
@@ -982,7 +984,9 @@ crontab -l                                # 查看定时任务
 
 **历史说明**：脚本曾提供实时模式（`/api/subs` + `/download` 链接，配合 Sub-Store 原生 artifact 定时任务），因其只能输出节点列表、无法生成完整配置，已于 2026-09-02 从脚本与文档中移除，服务器上已导入的实时订阅（JMS）也已删除。
 
-### 18.2 VPN 换 IP：从 sing-box 同步 US-COMPANY
+### 18.2 VPN 换 IP：从 sing-box 同步自建快照（历史方案）
+
+> 2026-12-08 起 `US-COMPANY` 已改为公司 JMS 上游并纳入 `sub-store-refresh`，不再是自建 sing-box 快照；本节的默认目标不再适用，脚本也会拒绝修改受刷新配置管理的订阅。若仍需更新自建节点，请用 `--subscription` 指定仍由本地快照维护的名称。
 
 独立使用说明、参数、记录和故障处理见 [VPN 换 IP 与 Sub-Store 订阅同步](update-vpn-ip.md)。
 
@@ -992,7 +996,7 @@ crontab -l                                # 查看定时任务
 
 1. 用输入的新 IP 登录 VPN，确认 `sing-box` 正在运行，读取 `/etc/sing-box/config.json` 和 `/etc/sing-box/conf/*.json`。
 2. 从当前配置读取 UUID、端口、Flow、SNI、REALITY 公钥和 Short ID。不是复用旧节点，也不是访问一个不存在的 HTTP 订阅入口；配置中的私钥不会被传回本机。
-3. 登录 Sub-Store 服务器，从 `/etc/sub-store.env` 读取线上实际 API 前缀，通过本机 API 读取 `US-COMPANY` 快照。
+3. 登录 Sub-Store 服务器，从 `/etc/sub-store.env` 读取线上实际 API 前缀，通过本机 API 读取目标快照（本节记录中的原目标为 `US-COMPANY`）。
 4. 更新唯一的 VLESS-REALITY 节点，若名称中含旧 IP 则同步改名及策略组/规则引用，保留其他节点、规则、策略和文件元数据。YAML 可能重新排版，注释不保留。
 5. 正式执行时先备份，使用 `PATCH /api/file/:name` 更新，重新读取文件及 `/share/file/:name` 校验。失败时尽可能恢复原内容；遇到其他写入则不盲目覆盖。
 6. 线上确认成功后，原子更新本机 `.envrc` 的 `VPN_SSH_HOST`，将时间、前后 IP、订阅名和备份路径追加到 `.direnv/vpn-ip-history.jsonl`。不记录 UUID、密钥或完整节点链接。

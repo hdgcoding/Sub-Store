@@ -2,9 +2,11 @@
 
 本地入口：[`scripts/update-vpn-ip.py`](../../scripts/update-vpn-ip.py)。
 
-用于 VPN 服务器更换公网 IP 后，读取新 IP 上的 sing-box 配置，更新 Sub-Store 已发布的 Mihomo 快照，并持久记录本地 SSH 地址。默认目标是 `US-COMPANY`，客户端订阅 URL 不变。
+用于 VPN 服务器更换公网 IP 后，读取新 IP 上的 sing-box 配置，更新 Sub-Store 中仍由本地快照维护的 Mihomo 快照，并持久记录本地 SSH 地址。客户端订阅 URL 不变。
 
 > 本脚本不会向云服务商申请或更换 IP；新 IP 必须已经分配给原 VPN 服务器，且原 SSH 密钥仍可登录。
+>
+> 2026-12-08 起 `US-COMPANY` 已切换为公司 JMS 上游，由 `/etc/sub-store-refresh.json` 定时刷新，不再是自建快照；本脚本会拒绝修改它。需要更新自建节点时，请用 `--subscription` 指定仍由本地快照维护的目标名称。
 
 ## 快速使用
 
@@ -76,7 +78,7 @@ python3 scripts/update-vpn-ip.py --help
 | --- | --- |
 | `ip` | 必填，新 IPv4 或 IPv6 地址 |
 | `--dry-run` | 只读检查，不写订阅、备份、本地配置或历史 |
-| `--subscription NAME` | 默认 `US-COMPANY`，指定已有的本地快照 |
+| `--subscription NAME` | 指定已有的本地快照；默认 `US-COMPANY` 仅为兼容保留，该名称当前由刷新任务管理，脚本会拒绝 |
 | `--node-name NAME` | 快照中存在多个 REALITY 节点时，指定原节点名称 |
 | `--inbound-tag TAG` | VPN 配置中存在多个 REALITY 入站时，指定入站 tag |
 
